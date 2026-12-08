@@ -13,5 +13,5 @@ func (methods *Methods) DocumentSymbol(_ context.Context, params *protocol.Docum
 	if err != nil {
 		return nil, err
 	}
-	return protocol.DocumentSymbolSlice(res), nil
+	return protocol.DocumentSymbolSlice(methods.columns().documentSymbols(params.TextDocument.URI, res)), nil
 }

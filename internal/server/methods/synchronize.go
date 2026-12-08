@@ -98,6 +98,7 @@ func (methods *Methods) notificationMethods(ctx context.Context, textDocument pr
 	// Compare the version
 	// To avoid notifying based on an older version document
 	if original != nil && original.TextDocument.Version == textDocument.Version {
+		diagnostics.Diagnostics = methods.columnsWith(textDocument.URI, textDocument.Text).diagnostics(textDocument.URI, diagnostics.Diagnostics)
 		methods.publishDiagnostics(diagnostics)
 
 		methods.SendTelemetryEvent(TelemetryEvent{
@@ -130,7 +131,9 @@ func (methods *Methods) applyIncrementalChanges(uri uri.URI, changes []protocol.
 	for _, change := range changes {
 		switch change := change.(type) {
 		case *protocol.TextDocumentContentChangePartial:
-			start, end := position.ToIndex(change.Range.Start, content), position.ToIndex(change.Range.End, content)
+			columns := position.NewColumns(content)
+			start := position.ToIndex(columns.ToBytes(change.Range.Start), content)
+			end := position.ToIndex(columns.ToBytes(change.Range.End), content)
 
 			var buf bytes.Buffer
 			buf.Write(content[:start])

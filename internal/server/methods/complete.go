@@ -9,6 +9,9 @@ import (
 )
 
 func (methods *Methods) Completion(ctx context.Context, params *protocol.CompletionParams) (protocol.CompletionResult, error) {
+	columns := methods.columns()
+	document := params.TextDocument.URI
+	params.Position = columns.of(document).ToBytes(params.Position)
 	res, err := languageservice.Complete(ctx, *params, methods.Cache, methods.Settings())
 	go (func() {
 		methods.SendTelemetryEvent(TelemetryEvent{
@@ -25,5 +28,6 @@ func (methods *Methods) Completion(ctx context.Context, params *protocol.Complet
 		return nil, err
 	}
 
+	res = columns.completions(document, res)
 	return &res, nil
 }
