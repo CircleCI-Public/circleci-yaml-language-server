@@ -80,16 +80,33 @@ func TestColumns(t *testing.T) {
 			utf16:   4,
 		},
 	}
+	constructors := map[string]func(string) *Columns{
+		"from bytes":    func(content string) *Columns { return NewColumns([]byte(content)) },
+		"from a string": ColumnsOf,
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			columns := NewColumns([]byte(tt.content))
-			inBytes := protocol.Position{Line: tt.line, Character: tt.bytes}
-			inUTF16 := protocol.Position{Line: tt.line, Character: tt.utf16}
+			for name, newColumns := range constructors {
+				t.Run(name, func(t *testing.T) {
+					columns := newColumns(tt.content)
+					inBytes := protocol.Position{Line: tt.line, Character: tt.bytes}
+					inUTF16 := protocol.Position{Line: tt.line, Character: tt.utf16}
 
-			assert.Check(t, cmp.Equal(columns.ToUTF16(inBytes), inUTF16), "to UTF-16")
-			assert.Check(t, cmp.Equal(columns.ToBytes(inUTF16), inBytes), "to bytes")
+					assert.Check(t, cmp.Equal(columns.ToUTF16(inBytes), inUTF16), "to UTF-16")
+					assert.Check(t, cmp.Equal(columns.ToBytes(inUTF16), inBytes), "to bytes")
+				})
+			}
 		})
 	}
+
+	t.Run("only a document that isn't all ASCII converts", func(t *testing.T) {
+		var unknown *Columns
+		assert.Check(t, !unknown.Converts(), "unknown content")
+		assert.Check(t, !NewColumns([]byte("a: x\n")).Converts(), "ASCII bytes")
+		assert.Check(t, !ColumnsOf("a: x\n").Converts(), "ASCII string")
+		assert.Check(t, NewColumns([]byte("a: é\n")).Converts(), "non-ASCII bytes")
+		assert.Check(t, ColumnsOf("a: é\n").Converts(), "non-ASCII string")
+	})
 
 	t.Run("a column inside a character is taken to its start", func(t *testing.T) {
 		columns := NewColumns([]byte("a: 🚀b"))

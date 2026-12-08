@@ -1,6 +1,7 @@
 package methods
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -51,6 +52,26 @@ func TestDocumentColumns(t *testing.T) {
 		assert.NilError(t, err)
 		assert.Assert(t, cmp.Len(actions, 1))
 		assert.Check(t, cmp.DeepEqual(actions[0].Edit.Changes[document], []protocol.TextEdit{{Range: yInUTF16, NewText: "z"}}))
+	})
+
+	t.Run("the fixes in an ASCII document are left as they were encoded", func(t *testing.T) {
+		const ascii = "a: x\n"
+		asciiDocument := uri.File("/repo/.circleci/ascii.yml")
+		inBytes := span(0, 3, 4)
+		// Indented, so that decoding and encoding them again would show.
+		encoded, err := json.MarshalIndent([]protocol.CodeAction{
+			codeaction.TextEdit("Fix", asciiDocument, []protocol.TextEdit{{Range: inBytes, NewText: "z"}}, true),
+		}, "", "  ")
+		assert.NilError(t, err)
+		data := protocol.LSPAny(encoded)
+
+		diagnostics := methods.columnsWith(asciiDocument, ascii).diagnostics(asciiDocument, []protocol.Diagnostic{{
+			Range: inBytes,
+			Data:  data,
+		}})
+		assert.Assert(t, cmp.Len(diagnostics, 1))
+		assert.Check(t, cmp.Equal(diagnostics[0].Range, inBytes))
+		assert.Check(t, cmp.Equal(string(diagnostics[0].Data), string(data)))
 	})
 
 	t.Run("a diagnostic with data that isn't fixes keeps it", func(t *testing.T) {

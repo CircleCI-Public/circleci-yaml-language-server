@@ -15,6 +15,11 @@ import (
 // position.Columns). A message can hold positions in more than one document,
 // such as a definition in another file, so each is converted with the content
 // of the document it is in, read the first time it is needed.
+//
+// Every handler that takes a position from the client or returns one to it
+// converts it here; nothing else does. A new handler that leaves this out
+// works for ASCII and is off by a column or more after the first character
+// that isn't.
 type documentColumns struct {
 	methods *Methods
 	read    map[uri.URI]*position.Columns
@@ -29,7 +34,7 @@ func (methods *Methods) columns() *documentColumns {
 // found in, which can differ from what the document holds by now.
 func (methods *Methods) columnsWith(document uri.URI, content string) *documentColumns {
 	columns := methods.columns()
-	columns.read[document] = position.NewColumns([]byte(content))
+	columns.read[document] = position.ColumnsOf(content)
 	return columns
 }
 
@@ -42,7 +47,7 @@ func (d *documentColumns) of(document uri.URI) *position.Columns {
 	}
 	var columns *position.Columns
 	if file := d.methods.Cache.FileCache.GetFile(document); file != nil {
-		columns = position.NewColumns([]byte(file.TextDocument.Text))
+		columns = position.ColumnsOf(file.TextDocument.Text)
 	} else if content, err := os.ReadFile(document.FsPath()); err == nil {
 		columns = position.NewColumns(content)
 	}
@@ -93,6 +98,11 @@ func (d *documentColumns) workspaceEdit(edit *protocol.WorkspaceEdit) *protocol.
 // diagnostics converts diagnostics in document, and the fixes they carry for
 // a code action to offer: a client sends them back as they were published,
 // so they are converted once, here.
+//
+// The fixes are encoded in each diagnostic's data, and decoding and encoding
+// them again costs more than all the rest. Every fix the server makes edits the
+// document its diagnostic is published for, so in a document whose columns
+// are the same in both encodings they are left as they are.
 func (d *documentColumns) diagnostics(document uri.URI, diagnostics []protocol.Diagnostic) []protocol.Diagnostic {
 	columns := d.of(document)
 	for i := range diagnostics {
@@ -100,6 +110,9 @@ func (d *documentColumns) diagnostics(document uri.URI, diagnostics []protocol.D
 		for j := range diagnostics[i].RelatedInformation {
 			related := &diagnostics[i].RelatedInformation[j]
 			related.Location = d.location(related.Location)
+		}
+		if !columns.Converts() {
+			continue
 		}
 		if actions, err := codeaction.FromData(diagnostics[i].Data); err == nil && len(actions) > 0 {
 			for k := range actions {

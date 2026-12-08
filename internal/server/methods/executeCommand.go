@@ -67,7 +67,7 @@ func (methods *Methods) ExecuteCommand(ctx context.Context, params *protocol.Exe
 		}
 		defer parsedFile.Close()
 
-		columns := position.NewColumns([]byte(content))
+		columns := position.ColumnsOf(content)
 		found := parsedFile.GetWorkflows()
 		for i := range found {
 			found[i].Range = columns.RangeToUTF16(found[i].Range)

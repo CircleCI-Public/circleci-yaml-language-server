@@ -20,9 +20,30 @@ type Columns struct {
 	ascii   bool
 }
 
-// NewColumns reads the lines of content, the document's text.
+// NewColumns reads the lines of content, the document's text. A document that
+// is all ASCII has the same columns in both encodings, so its lines aren't
+// read at all.
 func NewColumns(content []byte) *Columns {
-	return &Columns{content: content, lines: NewLines(content), ascii: isASCII(content)}
+	if isASCII(content) {
+		return &Columns{ascii: true}
+	}
+	return &Columns{content: content, lines: NewLines(content)}
+}
+
+// ColumnsOf is NewColumns for content held as a string. It copies content only
+// when it isn't all ASCII, as converting then needs its lines.
+func ColumnsOf(content string) *Columns {
+	if isASCII(content) {
+		return &Columns{ascii: true}
+	}
+	bytes := []byte(content)
+	return &Columns{content: bytes, lines: NewLines(bytes)}
+}
+
+// Converts reports whether any column differs between the two encodings, so
+// that a caller with a costly conversion can skip it when nothing would change.
+func (columns *Columns) Converts() bool {
+	return columns != nil && !columns.ascii
 }
 
 // ToBytes is pos, a client's position, with its column counted in bytes. A
@@ -99,9 +120,9 @@ func (columns *Columns) line(n uint32) ([]byte, bool) {
 	return columns.content[start:end], true
 }
 
-func isASCII(content []byte) bool {
-	for _, b := range content {
-		if b >= utf8.RuneSelf {
+func isASCII[T string | []byte](content T) bool {
+	for i := range len(content) {
+		if content[i] >= utf8.RuneSelf {
 			return false
 		}
 	}
