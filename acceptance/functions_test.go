@@ -1,6 +1,8 @@
 package acceptance
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"go.lsp.dev/protocol"
@@ -73,5 +75,112 @@ func TestFunctionDeclarationCompletion(t *testing.T) {
 			"v0.5.3-4edeb2a": {Range: protocol.Range{Start: start, End: end}, NewText: "v0.5.3-4edeb2a"},
 			"v0.6.0-1a2b3c4": {Range: protocol.Range{Start: start, End: end}, NewText: "v0.6.0-1a2b3c4"},
 		}))
+	})
+}
+
+// functionOutputsConfig has a function step with an id, a step that reads one
+// of its outputs, and two references still being written, the second to a
+// step whose id has a dash in it.
+const functionOutputsConfig = `version: 2.1
+
+functions:
+  build: github.com/circleci-functions/build@v0.1.0
+
+jobs:
+  deploy:
+    machine:
+      image: ubuntu-2404:current
+    steps:
+      - build:
+          id: image
+      - run: echo ${{ steps.image.outputs.digest }}
+      - run: echo ${{ steps.image.outputs.
+      - build:
+          id: build-image
+      - run: echo ${{ steps.build-im
+`
+
+// TestFunctionOutputs completes and hovers on the references a step makes to
+// the outputs of a function step before it.
+func TestFunctionOutputs(t *testing.T) {
+	const (
+		readsDigest = "      - run: echo ${{ steps.image.outputs.digest }}"
+		unfinished  = "      - run: echo ${{ steps.image.outputs."
+		dashed      = "      - run: echo ${{ steps.build-im"
+		digestHover = "**digest** output of **build**\n\n(string, secret): Digest of the pushed image."
+	)
+
+	fake := linkedProjectFake(t)
+	fake.AddFunction("fn-build", "github.com/circleci-functions/build", "Build an image.",
+		fakes.FunctionVersion{ID: "ver-build", Version: "v0.1.0", Descriptor: map[string]any{
+			"name": "build",
+			"outputs": []any{
+				map[string]any{
+					"name":        "digest",
+					"type":        "string",
+					"description": "Digest of the pushed image.",
+					"secret":      true,
+				},
+				map[string]any{"name": "tags", "type": "list"},
+			},
+		}},
+	)
+
+	session := start(t, fake, functionOutputsConfig, testToken)
+	session.open(t, functionOutputsConfig)
+	document := session.workspace.URI()
+
+	lines := strings.Split(functionOutputsConfig, "\n")
+	at := func(t *testing.T, line string, column int) protocol.Position {
+		t.Helper()
+		i := slices.Index(lines, line)
+		assert.Assert(t, i != -1, "no line %q", line)
+		return position(uint32(i), uint32(column))
+	}
+
+	t.Run("the id of an earlier function step is completed", func(t *testing.T) {
+		list, err := session.client.Completion(document, at(t, unfinished, len("      - run: echo ${{ steps.")))
+		assert.NilError(t, err)
+		assert.Assert(t, list != nil, "no completion")
+		labels := []string{}
+		for _, item := range list.Items {
+			labels = append(labels, item.Label)
+		}
+		assert.Check(t, cmp.DeepEqual(labels, []string{"image"}))
+	})
+
+	t.Run("the outputs of the function are completed, with their type", func(t *testing.T) {
+		list, err := session.client.Completion(document, at(t, unfinished, len(unfinished)))
+		assert.NilError(t, err)
+		assert.Assert(t, list != nil, "no completion")
+		details := map[string]string{}
+		for _, item := range list.Items {
+			details[item.Label], _ = item.Detail.Get()
+		}
+		assert.Check(t, cmp.DeepEqual(details, map[string]string{"digest": "string, secret", "tags": "list"}))
+	})
+
+	t.Run("an id with a dash in it replaces all that is written of it", func(t *testing.T) {
+		list, err := session.client.Completion(document, at(t, dashed, len(dashed)))
+		assert.NilError(t, err)
+		assert.Assert(t, list != nil, "no completion")
+		i := slices.IndexFunc(list.Items, func(item protocol.CompletionItem) bool {
+			return item.Label == "build-image"
+		})
+		assert.Assert(t, i != -1, "no build-image")
+		edit, ok := list.Items[i].TextEdit.(*protocol.TextEdit)
+		assert.Assert(t, ok, "build-image has no text edit")
+
+		accepted := dashed[:edit.Range.Start.Character] + edit.NewText + dashed[edit.Range.End.Character:]
+		assert.Check(t, cmp.Equal(accepted, "      - run: echo ${{ steps.build-image.outputs."))
+	})
+
+	t.Run("hovering on a reference shows the output", func(t *testing.T) {
+		hover, err := session.client.Hover(document, at(t, readsDigest, len(unfinished+"dig")))
+		assert.NilError(t, err)
+		assert.Assert(t, hover != nil, "no hover")
+		markup, ok := hover.Contents.(*protocol.MarkupContent)
+		assert.Assert(t, ok, "hover contents are %T, not markup", hover.Contents)
+		assert.Check(t, cmp.Equal(markup.Value, digestHover))
 	})
 }
