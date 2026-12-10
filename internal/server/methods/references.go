@@ -9,5 +9,11 @@ import (
 )
 
 func (methods *Methods) References(ctx context.Context, params *protocol.ReferenceParams) ([]protocol.Location, error) {
-	return languageservice.References(ctx, *params, methods.Cache, methods.Settings())
+	columns := methods.columns()
+	params.Position = columns.of(params.TextDocument.URI).ToBytes(params.Position)
+	locations, err := languageservice.References(ctx, *params, methods.Cache, methods.Settings())
+	for i := range locations {
+		locations[i] = columns.location(locations[i])
+	}
+	return locations, err
 }

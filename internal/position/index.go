@@ -1,6 +1,8 @@
 package position
 
 import (
+	"bytes"
+
 	"go.lsp.dev/protocol"
 )
 
@@ -43,6 +45,21 @@ func ToIndex(pos protocol.Position, content []byte) int {
 	}
 
 	return target
+}
+
+// ToIndexOnLine is ToIndex for a position from a client, whose column past the
+// end of its line means the end of that line, before its line break, rather
+// than a place in the lines after it.
+func ToIndexOnLine(pos protocol.Position, content []byte) int {
+	start := ToIndex(protocol.Position{Line: pos.Line}, content)
+	end := len(content)
+	if lineBreak := bytes.IndexByte(content[start:], '\n'); lineBreak != -1 {
+		end = start + lineBreak
+	}
+	if end > start && content[end-1] == '\r' {
+		end--
+	}
+	return min(start+int(pos.Character), end)
 }
 
 // Lines finds indexes in a content many times, without reading it up to each
