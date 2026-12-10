@@ -10,6 +10,7 @@ import (
 
 	"github.com/CircleCI-Public/circleci-yaml-language-server/internal/client/circleci"
 	"github.com/CircleCI-Public/circleci-yaml-language-server/internal/parser"
+	"github.com/CircleCI-Public/circleci-yaml-language-server/internal/position"
 	"github.com/CircleCI-Public/circleci-yaml-language-server/internal/session"
 )
 
@@ -66,7 +67,12 @@ func (methods *Methods) ExecuteCommand(ctx context.Context, params *protocol.Exe
 		}
 		defer parsedFile.Close()
 
-		workflows, err := protocol.Marshal(parsedFile.GetWorkflows())
+		columns := position.ColumnsOf(content)
+		found := parsedFile.GetWorkflows()
+		for i := range found {
+			found[i].Range = columns.RangeToUTF16(found[i].Range)
+		}
+		workflows, err := protocol.Marshal(found)
 		if err != nil {
 			return nil, jsonrpc2.NewError(jsonrpc2.InternalError, "unable to encode workflows")
 		}
