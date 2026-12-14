@@ -10,6 +10,9 @@ import (
 
 func (methods *Methods) Definition(ctx context.Context, params *protocol.DefinitionParams) (protocol.DefinitionResult, error) {
 	settings := methods.Settings()
+	columns := methods.columns()
+	origin := columns.of(params.TextDocument.URI)
+	params.Position = origin.ToBytes(params.Position)
 	res, err := languageservice.Definition(ctx, *params, methods.Cache, settings)
 	if err != nil {
 		return nil, err
@@ -18,6 +21,12 @@ func (methods *Methods) Definition(ctx context.Context, params *protocol.Definit
 	// nil one would go out as [].
 	if res == nil {
 		return nil, nil
+	}
+	for i := range res {
+		target := columns.of(res[i].URI)
+		res[i].Origin = origin.RangeToUTF16(res[i].Origin)
+		res[i].Range = target.RangeToUTF16(res[i].Range)
+		res[i].NameRange = target.RangeToUTF16(res[i].NameRange)
 	}
 
 	// A link says which text it was found from. Without it, a client such as

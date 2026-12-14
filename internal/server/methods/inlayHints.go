@@ -10,7 +10,15 @@ import (
 )
 
 func (methods *Methods) InlayHint(_ context.Context, params *protocol.InlayHintParams) ([]protocol.InlayHint, error) {
-	return languageservice.InlayHints(*params, methods.Cache, methods.Settings())
+	columns := methods.columns()
+	document := params.TextDocument.URI
+	params.Range = columns.of(document).RangeToBytes(params.Range)
+	hints, err := languageservice.InlayHints(*params, methods.Cache, methods.Settings())
+	for i := range hints {
+		hints[i].Position = columns.of(document).ToUTF16(hints[i].Position)
+		hints[i].TextEdits = columns.textEdits(document, hints[i].TextEdits)
+	}
+	return hints, err
 }
 
 // refreshInlayHints asks the client to ask for inlay hints again, for a client

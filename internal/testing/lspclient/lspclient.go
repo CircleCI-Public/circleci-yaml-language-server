@@ -154,6 +154,20 @@ func (c *Client) DidChange(docURI uri.URI, version int32, content string) error 
 	})
 }
 
+// Edit replaces the text in a range of a document, as a client that sends
+// only what changed does. The version has to advance, as for DidChange.
+func (c *Client) Edit(docURI uri.URI, version int32, at protocol.Range, text string) error {
+	return c.conn.Notify(c.ctx, protocol.MethodTextDocumentDidChange, protocol.DidChangeTextDocumentParams{
+		TextDocument: protocol.VersionedTextDocumentIdentifier{
+			TextDocumentIdentifier: protocol.TextDocumentIdentifier{URI: docURI},
+			Version:                version,
+		},
+		ContentChanges: []protocol.TextDocumentContentChangeEvent{
+			&protocol.TextDocumentContentChangePartial{Range: at, Text: text},
+		},
+	})
+}
+
 // DidClose tells the server a document is closed.
 func (c *Client) DidClose(docURI uri.URI) error {
 	return c.conn.Notify(c.ctx, protocol.MethodTextDocumentDidClose, protocol.DidCloseTextDocumentParams{

@@ -140,3 +140,60 @@ func TestAdvance(t *testing.T) {
 		}
 	}
 }
+
+func TestToIndexOnLine(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		pos     protocol.Position
+		want    int
+	}{
+		{
+			name:    "a column inside its line",
+			content: "ab\ncd\n",
+			pos:     protocol.Position{Line: 1, Character: 1},
+			want:    4,
+		},
+		{
+			name:    "the end of a line",
+			content: "ab\ncd\n",
+			pos:     protocol.Position{Line: 0, Character: 2},
+			want:    2,
+		},
+		{
+			name:    "a column past the end of a line is its end",
+			content: "ab\ncd\n",
+			pos:     protocol.Position{Line: 0, Character: 9},
+			want:    2,
+		},
+		{
+			name:    "the end of a line is before its carriage return",
+			content: "ab\r\ncd\r\n",
+			pos:     protocol.Position{Line: 0, Character: 9},
+			want:    2,
+		},
+		{
+			name:    "a column past the end of the last line, with no line break after it",
+			content: "ab\ncd",
+			pos:     protocol.Position{Line: 1, Character: 9},
+			want:    5,
+		},
+		{
+			name:    "a line past the end of the content is its end",
+			content: "ab\ncd\n",
+			pos:     protocol.Position{Line: 7, Character: 1},
+			want:    6,
+		},
+		{
+			name: "no content",
+			pos:  protocol.Position{Line: 0, Character: 3},
+			want: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ToIndexOnLine(tt.pos, []byte(tt.content))
+			assert.Check(t, cmp.Equal(got, tt.want))
+		})
+	}
+}

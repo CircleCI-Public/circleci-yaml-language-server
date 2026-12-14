@@ -14,6 +14,10 @@ import (
 
 func (methods *Methods) Symbols(_ context.Context, params *protocol.WorkspaceSymbolParams) (protocol.WorkspaceSymbolResult, error) {
 	symbols := languageservice.WorkspaceSymbols(params.Query, methods.workspaceConfigs(), methods.Cache, methods.Settings())
+	columns := methods.columns()
+	for i := range symbols {
+		symbols[i].Location = columns.location(symbols[i].Location)
+	}
 	return protocol.SymbolInformationSlice(symbols), nil
 }
 

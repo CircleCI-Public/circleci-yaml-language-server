@@ -11,5 +11,11 @@ import (
 func (methods *Methods) DocumentHighlight(
 	ctx context.Context, params *protocol.DocumentHighlightParams,
 ) ([]protocol.DocumentHighlight, error) {
-	return languageservice.DocumentHighlight(ctx, *params, methods.Cache, methods.Settings())
+	columns := methods.columns().of(params.TextDocument.URI)
+	params.Position = columns.ToBytes(params.Position)
+	highlights, err := languageservice.DocumentHighlight(ctx, *params, methods.Cache, methods.Settings())
+	for i := range highlights {
+		highlights[i].Range = columns.RangeToUTF16(highlights[i].Range)
+	}
+	return highlights, err
 }

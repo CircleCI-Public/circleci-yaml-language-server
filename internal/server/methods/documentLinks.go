@@ -11,5 +11,10 @@ import (
 func (methods *Methods) DocumentLink(
 	_ context.Context, params *protocol.DocumentLinkParams,
 ) ([]protocol.DocumentLink, error) {
-	return languageservice.DocumentLinks(*params, methods.Cache, methods.Settings())
+	columns := methods.columns().of(params.TextDocument.URI)
+	links, err := languageservice.DocumentLinks(*params, methods.Cache, methods.Settings())
+	for i := range links {
+		links[i].Range = columns.RangeToUTF16(links[i].Range)
+	}
+	return links, err
 }
