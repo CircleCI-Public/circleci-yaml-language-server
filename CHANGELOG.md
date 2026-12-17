@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0.57.0 (2026-12-17)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+* fix: count columns in UTF-16 code units, as the protocol does by @mangyau in https://github.com/CircleCI-Public/circleci-yaml-language-server/pull/826
+* fix: accept a step output reference as a function flag's value by @mangyau in https://github.com/CircleCI-Public/circleci-yaml-language-server/pull/813
+* feat: complete and hover on a function step's outputs by @mangyau in https://github.com/CircleCI-Public/circleci-yaml-language-server/pull/814
+
+## New Contributors
+* @mangyau made their first contribution in https://github.com/CircleCI-Public/circleci-yaml-language-server/pull/826
+
+**Full Changelog**: https://github.com/CircleCI-Public/circleci-yaml-language-server/compare/0.56.0...0.57.0
+
 ## 0.56.0 (2026-11-24)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
